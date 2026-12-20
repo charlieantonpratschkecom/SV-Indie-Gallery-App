@@ -1,230 +1,1630 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SV Indie — Voyage Gallery</title>
-<style>
-:root{--navy:#071a33;--card:#102b4a;--blue:#38bdf8;--white:#f4faff;--muted:#b5c9dc}
-*{box-sizing:border-box}
-body{margin:0;background:var(--navy);color:var(--white);font:20px/1.5 Arial,sans-serif}
-header{text-align:center;padding:35px 15px;background:#0b2545;border-bottom:3px solid var(--blue)}
-header h1{margin:0;font-size:32px;color:var(--blue)}
-header p{margin:8px 0 0;color:var(--muted)}
-main{max-width:850px;margin:auto;padding:20px}
-.filters{display:grid;gap:12px;background:var(--card);padding:20px;border-radius:14px;margin-bottom:25px}
-input,textarea,button{font:inherit;border-radius:9px;padding:13px}
-input,textarea{width:100%;background:#f4faff;color:#071a33;border:2px solid #9bb8d0}
-button{background:var(--blue);color:#071a33;border:0;font-weight:bold;cursor:pointer;min-height:52px}
-button:hover{background:#7dd3fc}
-button:disabled{opacity:.6;cursor:wait}
-.post{background:var(--card);border-radius:15px;padding:20px;margin-bottom:25px;border:1px solid #285078}
-.post-date{color:var(--blue);font-weight:bold}
-.post h2{margin:5px 0;font-size:26px}
-.post p{color:var(--muted);white-space:pre-wrap}
-.post img{width:100%;border-radius:10px;display:block}
-.video{position:relative;width:100%;aspect-ratio:16/9}
-.video iframe{width:100%;height:100%;border:0;border-radius:10px}
-.crew{display:none;background:var(--card);padding:20px;border-radius:14px;margin-top:25px}
-.crew h2{color:var(--blue)}
-.crew label{display:block;margin-top:12px}
-.crew button{margin-top:12px}
-.delete{background:#ff7777;margin-top:15px}
-footer{text-align:center;padding:30px 15px;color:var(--muted);font-size:16px}
-footer button{font-size:15px;min-height:40px;padding:8px 15px}
-#status{color:var(--blue)}
-@media(min-width:600px){.filters{grid-template-columns:1fr 1fr auto;align-items:end}}
-</style>
-</head>
-<body>
-<header>
-  <h1>SV Indie ⛵</h1>
-  <p>Voyage Gallery — Photos &amp; Memories at Sea</p>
-</header>
-<main>
-  <section class="filters">
-    <label>Pick a Date<input type="date" id="dateFilter"></label>
-    <label>Search by Title<input type="text" id="searchFilter" placeholder="Search voyages..."></label>
-    <button id="showAll">Show All</button>
-  </section>
-  <div id="gallery"><p>Loading voyage memories...</p></div>
-  <p id="status" role="status"></p>
-  <section class="crew" id="crewPanel">
-    <h2>⚓ Crew Upload</h2>
-    <form id="uploadForm">
-      <label>Date<input type="date" id="postDate" required></label>
-      <label>Post Title<input type="text" id="postTitle" placeholder="Enter a title" required></label>
-      <label>Caption<textarea id="postCaption" rows="3" placeholder="Write about this memory..."></textarea></label>
-      <label>YouTube Video URL (optional)<input type="url" id="youtubeUrl" placeholder="Paste an unlisted YouTube link"></label>
-      <label>Or Choose a Photo<input type="file" id="photoFile" accept="image/*"></label>
-      <button type="submit" id="uploadButton">Publish Post</button>
-    </form>
-    <button id="lockButton">Lock Crew Panel</button>
-  </section>
-</main>
-<footer>
-  <p>Fair winds and following seas — SV Indie</p>
-  <button id="crewButton">Crew Upload</button>
-</footer>
-<script type="module">
-import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getFirestore,collection,addDoc,deleteDoc,doc,query,orderBy,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {getStorage,ref,uploadBytes,getDownloadURL,deleteObject} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
-
-// Firebase project settings
-const firebaseConfig={
-  apiKey:"AIzaSyC8vzdnydFv9V2UgpJZbp7CGCUsUmqoUhk",
-  authDomain:"sv-indie.firebaseapp.com",
-  projectId:"sv-indie",
-  storageBucket:"sv-indie.firebasestorage.app",
-  messagingSenderId:"781572040649",
-  appId:"1:781572040649:web:bcd8d5e90e241a0ad1ea18"
-};
-const app=initializeApp(firebaseConfig);
-const db=getFirestore(app);
-const storage=getStorage(app);
-const postsRef=collection(db,"voyage_gallery");
-let posts=[];
-let unlocked=false;
-const gallery=document.getElementById("gallery");
-const panel=document.getElementById("crewPanel");
-const status=document.getElementById("status");
-
-function safe(value){
-  return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-}
-function formatDate(date){
-  if(!date)return "Date unavailable";
-  const d=new Date(date+"T12:00:00");
-  return isNaN(d) ? date : d.toLocaleDateString("en-US",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
-}
-function getYoutubeId(url){
-  try{
-    const u=new URL(url);
-    let id="";
-    if(["youtu.be","www.youtu.be"].includes(u.hostname))id=u.pathname.slice(1).split("/")[0];
-    else if(["youtube.com","www.youtube.com","m.youtube.com"].includes(u.hostname)){
-      if(u.pathname==="/watch")id=u.searchParams.get("v")||"";
-      else if(u.pathname.startsWith("/shorts/"))id=u.pathname.split("/")[2]||"";
-      else if(u.pathname.startsWith("/embed/"))id=u.pathname.split("/")[2]||"";
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SV Indie — Live Logbook & Boat Tracker</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <style>
+    :root {
+      --bg-main: #1e1b4b;
+      --bg-card: #2e2a6b;
+      --bg-card-hover: #37327d;
+      --bg-input: #17143b;
+      --accent: #38bdf8;
+      --accent-hover: #7dd3fc;
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+      --border: rgba(56, 189, 248, 0.22);
+      --danger: #f87171;
+      --success: #4ade80;
     }
-    return /^[a-zA-Z0-9_-]{11}$/.test(id)?id:null;
-  }catch{return null;}
-}
 
-function renderPosts(){
-  const date=document.getElementById("dateFilter").value;
-  const search=document.getElementById("searchFilter").value.toLowerCase();
-  const filtered=posts.filter(post=>(!date||post.date===date)&&(!search||(post.title||"").toLowerCase().includes(search)));
-  gallery.innerHTML="";
-  if(!filtered.length){gallery.innerHTML="<p>No voyage memories found. Try another search!</p>";return;}
-  filtered.forEach(post=>{
-    const card=document.createElement("article");
-    card.className="post";
-    let media="";
-    if(post.mediaUrl){
-      if(post.mediaUrl.startsWith("https://www.youtube.com/embed/")){
-        const id=getYoutubeId(post.mediaUrl);
-        if(id)media=`<div class="video"><iframe src="https://www.youtube.com/embed/${id}?rel=0&modestbranding=1" allowfullscreen loading="lazy" title="Voyage video" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
-      }else if(/^https:\/\//.test(post.mediaUrl)){
-        media=`<img src="${safe(post.mediaUrl)}" alt="SV Indie voyage photo" loading="lazy">`;
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      line-height: 1.6;
+      min-height: 100vh;
+      padding-top: 68px;
+      padding-bottom: 84px;
+    }
+
+    /* Navigation */
+    header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 64px;
+      background: rgba(23, 20, 59, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 1.25rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-weight: 700;
+      font-size: 1.2rem;
+      letter-spacing: 0.04em;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+
+    .brand span {
+      color: var(--accent);
+    }
+
+    nav {
+      display: flex;
+      gap: 0.35rem;
+      overflow-x: auto;
+    }
+
+    nav button {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 0.45rem 0.85rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    nav button:hover {
+      color: var(--text-main);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    nav button.active {
+      color: #0f172a;
+      background: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Main Container */
+    main {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem;
+    }
+
+    .view {
+      display: none;
+      animation: fadeIn 0.2s ease;
+    }
+
+    .view.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Typography & Cards */
+    h1 {
+      font-size: 2rem;
+      margin-bottom: 0.4rem;
+      letter-spacing: -0.01em;
+    }
+
+    h2 {
+      font-size: 1.35rem;
+      margin-bottom: 1rem;
+      color: var(--accent);
+    }
+
+    h3 {
+      font-size: 1.1rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 1.05rem;
+      margin-bottom: 1.75rem;
+      max-width: 720px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.35rem;
+      margin-bottom: 1.25rem;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 0.25rem;
+    }
+
+    .stat-value {
+      font-size: 1.2rem;
+      font-weight: 600;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    /* Map */
+    #map {
+      height: 400px;
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 1.25rem;
+      z-index: 1;
+    }
+
+    /* Media Feed */
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .media-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    
+    .media-card img,
+    .media-card video {
+      width: 100%;
+      height: 220px;
+      object-fit: cover;
+      background: #0f172a;
+      display: block;
+      border: 0;
+    }
+
+    .media-video-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #0f172a;
+      overflow: hidden;
+    }
+
+    .media-video-frame iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      border: 0;
+    }
+
+    .media-body {
+      padding: 1.1rem;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .media-meta {
+      font-size: 0.8rem;
+      color: var(--accent);
+      margin-bottom: 0.35rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .media-caption {
+      color: var(--text-muted);
+      font-size: 0.94rem;
+      margin-top: 0.35rem;
+    }
+
+    /* Forms & Buttons */
+    .form-group {
+      margin-bottom: 1rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 500;
+      margin-bottom: 0.35rem;
+      color: var(--text-muted);
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="email"],
+    input[type="password"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 0.65rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    textarea {
+      min-height: 100px;
+      resize: vertical;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 600;
+      font-size: 0.92rem;
+      padding: 0.65rem 1.15rem;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s ease;
+    }
+
+    .btn:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(56, 189, 248, 0.24);
+    }
+
+    .btn-danger {
+      background: rgba(248, 113, 113, 0.16);
+      color: var(--danger);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      padding: 0.35rem 0.7rem;
+      font-size: 0.8rem;
+    }
+
+    .btn-sm {
+      padding: 0.4rem 0.75rem;
+      font-size: 0.82rem;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      cursor: pointer;
+    }
+
+    .checkbox-row input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+    }
+
+    /* Subscribers Table */
+    .sub-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.7rem 0;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .sub-row:last-child {
+      border-bottom: none;
+    }
+
+    /* Fixed Newsletter Footer */
+    footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(23, 20, 59, 0.96);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      padding: 0.75rem 1.25rem;
+      z-index: 1000;
+    }
+
+    .footer-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .footer-text {
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+
+    .footer-text span {
+      color: var(--accent);
+    }
+
+    .newsletter-form {
+      display: flex;
+      gap: 0.5rem;
+      flex: 1;
+      max-width: 440px;
+    }
+
+    .newsletter-form input {
+      padding: 0.5rem 0.8rem;
+      font-size: 0.9rem;
+    }
+
+    .toast {
+      position: fixed;
+      top: 78px;
+      right: 1.25rem;
+      background: #0f172a;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      padding: 0.7rem 1.1rem;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      z-index: 2000;
+      display: none;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+    }
+
+    .sync-indicator {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    .dot.local {
+      background: #fbbf24;
+    }
+
+    @media (max-width: 680px) {
+      header {
+        flex-direction: column;
+        height: auto;
+        padding: 0.65rem 0.85rem;
+        gap: 0.5rem;
+      }
+      body {
+        padding-top: 106px;
+        padding-bottom: 118px;
+      }
+      .footer-inner {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+      }
+      .newsletter-form {
+        max-width: 100%;
       }
     }
-    card.innerHTML=`<div class="post-date">${safe(formatDate(post.date))}</div><h2>${safe(post.title)}</h2><p>${safe(post.caption)}</p>${media}`;
-    if(unlocked){
-      const del=document.createElement("button");
-      del.className="delete";
-      del.textContent="Delete Post";
-      del.onclick=()=>deletePost(post);
-      card.appendChild(del);
+
+    .logbook-table-wrap { overflow-x:auto; }
+    .logbook-table { width:100%; border-collapse:collapse; min-width:760px; }
+    .logbook-table th,.logbook-table td { padding:.7rem; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+    .logbook-table th { color:var(--accent); background:rgba(56,189,248,.08); }
+    .voyage-filters { display:grid; grid-template-columns:1fr 1fr auto; gap:.75rem; align-items:end; margin:1rem 0; }
+    .voyage-post { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:1rem; margin-bottom:1rem; }
+    .voyage-post .post-date { color:var(--accent); font-weight:700; }
+    .voyage-post img,.voyage-post video { width:100%; border-radius:10px; display:block; margin-top:.75rem; }
+    .voyage-video { width:100%; aspect-ratio:16/9; margin-top:.75rem; }
+    .voyage-video iframe { width:100%; height:100%; border:0; border-radius:10px; }
+    .inline-actions { display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.7rem; }
+    @media(max-width:680px){ .voyage-filters{grid-template-columns:1fr;} }
+
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand" data-nav="home">
+      ⛵ <span>SV INDIE</span>
+      <span class="sync-indicator" id="syncBadge" title="Data Sync Status">
+        <i class="dot local" id="syncDot"></i>
+        <small id="syncText">Connecting...</small>
+      </span>
+    </div>
+    <nav id="mainNav">
+      <button data-target="home" class="active">Home</button>
+      <button data-target="tracker">Boat Tracker</button>
+      <button data-target="logbook">Logbook</button>
+      <button data-target="about">About Us</button>
+      <button data-target="media">Media</button>
+      <button data-target="crew">Crew Portal</button>
+    </nav>
+  </header>
+
+  <div class="toast" id="toast"></div>
+
+  <main>
+    <!-- 1. HOME VIEW -->
+    <section id="view-home" class="view active">
+      <h1>Welcome Aboard SV Indie</h1>
+      <p class="subtitle" id="homeSubtitle"></p>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:1rem;">
+          <h2 style="margin:0;">Current Position</h2>
+          <span class="badge" id="homeStatusBadge">At Anchor</span>
+        </div>
+        <div class="grid-3">
+          <div>
+            <div class="stat-label">Port / Anchorage</div>
+            <div class="stat-value" id="homePort">—</div>
+          </div>
+          <div>
+            <div class="stat-label">Coordinates</div>
+            <div class="stat-value" id="homeCoords">—</div>
+          </div>
+          <div>
+            <div class="stat-label">Speed & Heading</div>
+            <div class="stat-value" id="homeSpeedHeading">—</div>
+          </div>
+        </div>
+        <p style="margin-top:1rem; color:var(--text-muted); font-size:0.95rem;" id="homeLogNote"></p>
+        <div style="margin-top:1rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+          <small style="color:var(--text-muted);" id="homeTimestamp"></small>
+          <button class="btn btn-secondary btn-sm" data-nav="tracker">Open Live Chart →</button>
+        </div>
+      </div>
+
+      <h2>Featured Logbook & Media</h2>
+      <div class="media-grid" id="featuredMediaGrid"></div>
+    </section>
+
+    <!-- 2. BOAT TRACKER VIEW -->
+    <section id="view-tracker" class="view">
+      <h1>Live Boat Tracker</h1>
+      <p class="subtitle">Real-time AIS/GPS position, passage telemetry, and latest ship's log entry.</p>
+
+      <div id="map"></div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="stat-label">Port / Anchorage</div>
+          <div class="stat-value" id="trkPort">—</div>
+        </div>
+        <div class="card">
+          <div class="stat-label">Coordinates</div>
+          <div class="stat-value" id="trkCoords">—</div>
+        </div>
+        <div class="card">
+          <div class="stat-label">Vessel Status</div>
+          <div class="stat-value" id="trkStatus">—</div>
+        </div>
+        <div class="card">
+          <div class="stat-label">Speed / Heading</div>
+          <div class="stat-value" id="trkSpeedHeading">—</div>
+        </div>
+        <div class="card">
+          <div class="stat-label">Last Position Report</div>
+          <div class="stat-value" id="trkTimestamp" style="font-size:1rem;">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="stat-label">Latest Logbook Note</div>
+        <p id="trkLogNote" style="font-size:1.05rem; margin-top:0.4rem;">—</p>
+      </div>
+    </section>
+
+
+    <!-- Dedicated ship's watch ledger -->
+    <section id="view-logbook" class="view">
+      <h1>Ship's Logbook</h1>
+      <p class="subtitle">Daily passage record and watch-by-watch bridge ledger.</p>
+      <div class="card">
+        <div class="grid-3">
+          <div><div class="stat-label">Date</div><div class="stat-value" id="logbookDateDisplay">—</div></div>
+          <div><div class="stat-label">Passage / Leg</div><div class="stat-value" id="logbookRouteDisplay">—</div></div>
+          <div><div class="stat-label">Total Daily Distance</div><div class="stat-value" id="logbookMilesDisplay">—</div></div>
+        </div>
+        <p style="margin-top:.7rem;color:var(--text-muted)" id="logbookSkipperDisplay">Skipper / Watch: —</p>
+      </div>
+      <div class="card">
+        <h2>Ship's Watch Ledger</h2>
+        <div class="logbook-table-wrap">
+          <table class="logbook-table">
+            <thead><tr><th>Time</th><th>Position / Course</th><th>Wind / Weather</th><th>Speed</th><th>Distance</th><th>Remarks</th></tr></thead>
+            <tbody id="watchLedgerBody"><tr><td colspan="6">No watch entries have been recorded yet.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Previous Daily Entries</h2>
+        <div id="logbookHistory"></div>
+      </div>
+    </section>
+
+    <!-- 3. ABOUT US VIEW -->
+    <section id="view-about" class="view">
+      <h1>About SV Indie</h1>
+      <p class="subtitle">Our vessel, our refit journey, and the crew behind the helm.</p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>⛵ The Boat</h2>
+          <p id="aboutBoatText" style="white-space:pre-line; color:var(--text-muted);"></p>
+        </div>
+        <div class="card">
+          <h2>🧭 The Crew</h2>
+          <p id="aboutCrewText" style="white-space:pre-line; color:var(--text-muted);"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. MEDIA VIEW -->
+    <section id="view-media" class="view">
+      <h1>Ship's Media Log</h1>
+      <p class="subtitle">Chronological dispatches, anchorages, and ocean passages from SV Indie.</p>
+      <div class="media-grid" id="allMediaGrid"></div>
+      <div class="card" style="margin-top:1.5rem;">
+        <h2>Voyage Gallery</h2>
+        <p style="color:var(--text-muted)">Photo memories and embedded YouTube videos from the original Voyage Gallery collection.</p>
+        <div class="voyage-filters">
+          <div class="form-group"><label for="voyageDateFilter">Pick a Date</label><input type="date" id="voyageDateFilter"></div>
+          <div class="form-group"><label for="voyageSearchFilter">Search by Title</label><input type="search" id="voyageSearchFilter" placeholder="Search voyages..."></div>
+          <button class="btn btn-secondary" type="button" id="voyageShowAll">Show All</button>
+        </div>
+        <div id="voyageGalleryGrid"><p>Loading voyage memories...</p></div>
+      </div>
+    </section>
+
+    <!-- 5. CREW PORTAL VIEW -->
+    <section id="view-crew" class="view">
+      <h1>Crew Portal</h1>
+      <p class="subtitle">Restricted bridge access for updating position reports, media dispatches, and ship copy.</p>
+
+      <div class="card" id="crewAuthCard" style="max-width:420px;">
+        <h2>Crew Authentication</h2>
+        <form id="crewLoginForm">
+          <div class="form-group">
+            <label for="crewPasscode">Enter Crew Passcode</label>
+            <input type="password" id="crewPasscode" placeholder="••••••••" required />
+          </div>
+          <button type="submit" class="btn">Unlock Bridge</button>
+        </form>
+      </div>
+
+      <div id="crewDashboard" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; flex-wrap:wrap; gap:0.5rem;">
+          <span class="badge">Bridge Unlocked • Live Sync Active</span>
+          <button class="btn btn-secondary btn-sm" id="crewLogoutBtn">Lock Portal</button>
+        </div>
+
+        <div class="grid-2">
+          <!-- Position Updater -->
+          <div class="card">
+            <h2>Update Live Position</h2>
+            <form id="positionForm">
+              <div class="form-group">
+                <label>Port / Anchorage Name</label>
+                <input type="text" id="inPort" required />
+              </div>
+              <div class="grid-2" style="gap:0.75rem;">
+                <div class="form-group">
+                  <label>Latitude (Decimal)</label>
+                  <input type="number" step="any" id="inLat" required />
+                </div>
+                <div class="form-group">
+                  <label>Longitude (Decimal)</label>
+                  <input type="number" step="any" id="inLng" required />
+                </div>
+              </div>
+              <div class="form-group">
+                <button type="button" class="btn btn-secondary btn-sm" id="useGpsBtn">📍 Use Device GPS</button>
+              </div>
+              <div class="grid-3" style="gap:0.75rem;">
+                <div class="form-group">
+                  <label>Status</label>
+                  <select id="inStatus">
+                    <option value="At Anchor">At Anchor</option>
+                    <option value="Underway (Sail)">Underway (Sail)</option>
+                    <option value="Underway (Motor)">Underway (Motor)</option>
+                    <option value="Moored / Marina">Moored / Marina</option>
+                    <option value="In Boatyard">In Boatyard</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Speed (kts)</label>
+                  <input type="number" step="0.1" id="inSpeed" required />
+                </div>
+                <div class="form-group">
+                  <label>Heading (°T)</label>
+                  <input type="number" min="0" max="360" id="inHeading" required />
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Logbook Note</label>
+                <textarea id="inLogNote" required></textarea>
+              </div>
+              <button type="submit" class="btn">Broadcast Position</button>
+            </form>
+          </div>
+
+          <!-- Media Uploader -->
+          <div class="card">
+            <h2>Publish Photo / Video Dispatch</h2>
+            <form id="mediaForm">
+              <div class="form-group">
+                <label>Title</label>
+                <input type="text" id="inMediaTitle" placeholder="Sunset over Bahia de Todos Santos" required />
+              </div>
+              <div class="form-group">
+                <label>Upload Photo or Video File</label>
+                <input type="file" id="inMediaFile" accept="image/*,video/*" />
+              </div>
+              <div class="form-group">
+                <label>Or Direct Media URL (Optional)</label>
+                <input type="text" id="inMediaUrl" placeholder="https://..." />
+              </div>
+              <div class="form-group">
+                <label>Caption</label>
+                <textarea id="inMediaCaption" placeholder="Write the story behind this shot..." required></textarea>
+              </div>
+              <div class="form-group">
+                <label class="checkbox-row">
+                  <input type="checkbox" id="inMediaFeatured" checked />
+                  <span>Feature on Home Page</span>
+                </label>
+              </div>
+              <button type="submit" class="btn" id="publishMediaBtn">Publish to Log</button>
+            </form>
+          </div>
+        </div>
+
+
+        <div class="grid-2">
+          <div class="card">
+            <h2>Add Daily Logbook Entry</h2>
+            <form id="shipLogForm">
+              <div class="form-group"><label>Date</label><input type="date" id="shipLogDate" required></div>
+              <div class="form-group"><label>From</label><input type="text" id="shipLogFrom" placeholder="Departure port" required></div>
+              <div class="form-group"><label>To</label><input type="text" id="shipLogTo" placeholder="Destination" required></div>
+              <div class="grid-2">
+                <div class="form-group"><label>Skipper / Watch</label><input type="text" id="shipLogSkipper" required></div>
+                <div class="form-group"><label>Total Daily Distance (NM)</label><input type="number" min="0" step="0.1" id="shipLogMiles" required></div>
+              </div>
+              <h3 style="margin:.8rem 0">Watch Entry</h3>
+              <div class="grid-2">
+                <div class="form-group"><label>Time</label><input type="time" id="watchTime" required></div>
+                <div class="form-group"><label>Position / Course</label><input type="text" id="watchPosition" placeholder="Position or course" required></div>
+                <div class="form-group"><label>Wind / Weather</label><input type="text" id="watchWeather"></div>
+                <div class="form-group"><label>Speed (knots)</label><input type="number" min="0" step="0.1" id="watchSpeed"></div>
+                <div class="form-group"><label>Distance (NM)</label><input type="number" min="0" step="0.1" id="watchDistance"></div>
+              </div>
+              <div class="form-group"><label>Remarks</label><textarea id="watchRemarks"></textarea></div>
+              <button class="btn" type="submit">Save Logbook Entry</button>
+            </form>
+          </div>
+          <div class="card">
+            <h2>Publish to Voyage Gallery</h2>
+            <form id="voyageForm">
+              <div class="form-group"><label>Date</label><input type="date" id="voyagePostDate" required></div>
+              <div class="form-group"><label>Post Title</label><input type="text" id="voyagePostTitle" required></div>
+              <div class="form-group"><label>Caption</label><textarea id="voyagePostCaption"></textarea></div>
+              <div class="form-group"><label>YouTube Video URL (optional)</label><input type="url" id="voyageYoutubeUrl" placeholder="Paste an unlisted YouTube link"></div>
+              <div class="form-group"><label>Or Choose a Photo</label><input type="file" id="voyagePhotoFile" accept="image/*"></div>
+              <button class="btn" type="submit" id="voyagePublishButton">Publish Voyage Memory</button>
+              <p id="voyageUploadStatus" role="status" style="margin-top:.5rem;color:var(--text-muted)"></p>
+            </form>
+          </div>
+        </div>
+
+        <!-- Edit Copy -->
+        <div class="card">
+          <h2>Edit Home & About Copy</h2>
+          <form id="copyForm">
+            <div class="form-group">
+              <label>Home Welcome Subtitle</label>
+              <input type="text" id="inHomeSubtitle" required />
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label>The Boat Story</label>
+                <textarea id="inAboutBoat" required></textarea>
+              </div>
+              <div class="form-group">
+                <label>The Crew Story</label>
+                <textarea id="inAboutCrew" required></textarea>
+              </div>
+            </div>
+            <button type="submit" class="btn">Save Site Copy</button>
+          </form>
+        </div>
+
+        <!-- Manage Media Posts -->
+        <div class="card">
+          <h2>Manage Logbook Posts</h2>
+          <div id="crewMediaList"></div>
+        </div>
+
+        <!-- Media Diagnostics (Crew Portal only) -->
+        <div class="card" id="mediaDiagnosticsCard">
+          <h2>Media Diagnostics</h2>
+          <p style="color:var(--text-muted); margin-bottom:0.8rem;">Checks the saved media records without displaying private download URLs.</p>
+          <div id="mediaDiagnosticsStatus" aria-live="polite"></div>
+          <div id="mediaDiagnosticsList"></div>
+        </div>
+
+        <!-- Subscribers -->
+        <div class="card">
+          <h2>Newsletter Subscribers (<span id="subCount">0</span>)</h2>
+          <div id="subscribersList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <div class="footer-text">
+        <span>Ship's Dispatch:</span> Get passage updates & anchorage notes in your inbox.
+      </div>
+      <form class="newsletter-form" id="newsletterForm">
+        <input type="email" id="newsletterEmail" placeholder="sailor@ocean.com" required />
+        <button type="submit" class="btn">Join Log</button>
+      </form>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore, doc, setDoc, onSnapshot,
+      collection, addDoc, updateDoc, deleteDoc, query, orderBy, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import {
+      getStorage, ref, uploadBytes, getDownloadURL, deleteObject
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
+    // =========================================================================
+    // LIVE FIREBASE CONFIGURATION (Project: sv-indie)
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyC8vzdnydFv9V2UgpJZbp7CGCUsUmqoUhk",
+      authDomain: "sv-indie.firebaseapp.com",
+      projectId: "sv-indie",
+      storageBucket: "sv-indie.firebasestorage.app",
+      messagingSenderId: "781572040649",
+      appId: "1:781572040649:web:bcd8d5e90e241a0ad1ea18"
+    };
+
+    const CREW_PASSCODE = "indie2026";
+    const LOCAL_KEY = "sv_indie_state_v2";
+
+    const DEFAULT_STATE = {
+      position: {
+        port: "Ensenada, Baja California",
+        lat: 31.8578,
+        lng: -116.6258,
+        status: "At Anchor",
+        speed: 0.0,
+        heading: 215,
+        logNote: "Provisions loaded, rigging checked, and weather window looking clean for heading south down the Baja peninsula.",
+        timestamp: new Date().toLocaleString()
+      },
+      copy: {
+        homeSubtitle: "Following the wind, tides, and horizon aboard SV Indie — live GPS tracking, passage logs, and ocean photography.",
+        aboutBoat: "SV Indie is an offshore bluewater cruiser outfitted for self-sufficient ocean passages. Equipped with solar generation, watermaker, redundant navigation electronics, and heavy-weather sail inventory, she is built to cross oceans safely and comfortably.",
+        aboutCrew: "We are a small crew of ocean wanderers, builders, and storytellers trading city routines for wind-powered miles, quiet anchorages, and salt air."
+      },
+      media: [
+        {
+          id: "seed-1",
+          title: "First Light Over the Anchorage",
+          url: "https://images.unsplash.com/photo-1500514966906-fe245eea9344?auto=format&fit=crop&w=1000&q=80",
+          type: "image",
+          caption: "Calm morning swell before weighing anchor and setting the main.",
+          featured: true,
+          createdAt: Date.now() - 86400000
+        }
+      ],
+      subscribers: [],
+      voyagePosts: [],
+      shipLogs: []
+    };
+
+    let state = loadLocalState();
+    let useFirebase = false;
+    let syncStatusDetail = "Connecting to Firebase…";
+    let db = null;
+    let storage = null;
+    let map = null;
+    let boatMarker = null;
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(LOCAL_KEY);
+        if (raw) return { ...DEFAULT_STATE, ...JSON.parse(raw) };
+      } catch (e) {}
+      return structuredClone(DEFAULT_STATE);
     }
-    gallery.appendChild(card);
-  });
-}
 
-// Live updates; newest dates appear first.
-const q=query(postsRef,orderBy("date","desc"));
-onSnapshot(q,snapshot=>{
-  posts=snapshot.docs.map(d=>({id:d.id,...d.data()}));
-  renderPosts();
-},error=>{
-  gallery.textContent="Unable to load gallery. Please check your connection.";
-  console.error(error);
-});
-
-document.getElementById("dateFilter").addEventListener("change",renderPosts);
-document.getElementById("searchFilter").addEventListener("input",renderPosts);
-document.getElementById("showAll").onclick=()=>{
-  document.getElementById("dateFilter").value="";
-  document.getElementById("searchFilter").value="";
-  renderPosts();
-};
-
-// Crew panel convenience lock. Firebase rules must enforce real permissions.
-document.getElementById("crewButton").onclick=()=>{
-  if(unlocked){panel.style.display="block";panel.scrollIntoView({behavior:"smooth"});return;}
-  const password=prompt("Enter crew passcode:");
-  if(password==="indie2026"){
-    unlocked=true;
-    panel.style.display="block";
-    renderPosts();
-    panel.scrollIntoView({behavior:"smooth"});
-  }else if(password!==null)alert("Incorrect passcode.");
-};
-document.getElementById("lockButton").onclick=()=>{
-  unlocked=false;
-  panel.style.display="none";
-  renderPosts();
-};
-
-document.getElementById("uploadForm").onsubmit=async event=>{
-  event.preventDefault();
-  if(!unlocked)return;
-  const button=document.getElementById("uploadButton");
-  button.disabled=true;
-  status.textContent="Publishing your memory...";
-  try{
-    const date=document.getElementById("postDate").value;
-    const title=document.getElementById("postTitle").value.trim();
-    const caption=document.getElementById("postCaption").value.trim();
-    const youtube=document.getElementById("youtubeUrl").value.trim();
-    const file=document.getElementById("photoFile").files[0];
-    let mediaUrl="";
-    if(youtube&&file)throw new Error("Please choose either a video or a photo, not both.");
-    if(youtube){
-      const id=getYoutubeId(youtube);
-      if(!id)throw new Error("Please enter a valid YouTube video URL.");
-      mediaUrl="https://www.youtube.com/embed/"+id;
-    }else if(file){
-      if(!file.type.startsWith("image/"))throw new Error("Please choose an image file.");
-      const fileRef=ref(storage,"voyage_gallery/"+Date.now()+"_"+file.name);
-      await uploadBytes(fileRef,file);
-      mediaUrl=await getDownloadURL(fileRef);
-    }else throw new Error("Please add a YouTube link or choose a photo.");
-    await addDoc(postsRef,{date,title,caption,mediaUrl,createdAt:serverTimestamp()});
-    document.getElementById("uploadForm").reset();
-    status.textContent="Voyage memory published successfully!";
-  }catch(error){
-    console.error(error);
-    status.textContent="Upload failed: "+error.message;
-  }finally{button.disabled=false;}
-};
-
-async function deletePost(post){
-  if(!confirm("Are you sure you want to delete this voyage post?"))return;
-  try{
-    if(post.mediaUrl&&post.mediaUrl.includes("firebasestorage.googleapis.com")){
-      await deleteObject(ref(storage,post.mediaUrl));
+    function saveLocalState() {
+      try {
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
+      } catch (e) {}
     }
-    await deleteDoc(doc(db,"voyage_gallery",post.id));
-    status.textContent="Post deleted.";
-  }catch(error){
-    console.error(error);
-    status.textContent="Could not delete post: "+error.message;
-  }
-}
 
-document.getElementById("postDate").value=new Date().toLocaleDateString("en-CA");
-</script>
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = "none"; }, 3200);
+    }
+
+    function setSyncStatus(message, local = false) {
+      syncStatusDetail = message;
+      const text = document.getElementById("syncText");
+      const dot = document.getElementById("syncDot");
+      if (text) text.textContent = local ? "Local Mode" : (message.startsWith("Firebase") ? "Firebase Sync" : "Connecting…");
+      if (dot) dot.classList.toggle("local", local);
+      renderMediaDiagnostics();
+    }
+
+    function renderMediaDiagnostics() {
+      const statusEl = document.getElementById("mediaDiagnosticsStatus");
+      const listEl = document.getElementById("mediaDiagnosticsList");
+      if (!statusEl || !listEl) return;
+
+      statusEl.innerHTML = `<p><strong>Storage mode:</strong> ${escapeHtml(syncStatusDetail)}</p>
+        <p><strong>Media records loaded:</strong> ${state.media.length}</p>`;
+
+      listEl.innerHTML = state.media.map((item, index) => {
+        const mediaUrl = String(item.url || item.mediaUrl || item.mediaURL || item.videoUrl || item.youtubeUrl || item.src || "").trim();
+        const youtubeId = getYouTubeId(mediaUrl);
+        const savedType = String(item.type || item.mediaType || "not specified").toLowerCase();
+        const detectedType = youtubeId ? "YouTube video" : (/\.(mp4|webm|mov|m4v|ogv)(?:[?#]|$)/i.test(mediaUrl) || savedType === "video" ? "Video" : (mediaUrl ? "Image / unrecognized video URL" : "Missing URL"));
+        const result = youtubeId ? `YouTube ID detected: ${youtubeId}` : (mediaUrl ? "No YouTube ID detected" : "No media URL saved");
+        return `<div class="sub-row" style="display:block;">
+          <strong>${index + 1}. ${escapeHtml(item.title || "Untitled media")}</strong>
+          <div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.25rem;">
+            Saved type: ${escapeHtml(savedType)} · Detected: ${escapeHtml(detectedType)}<br>
+            ${escapeHtml(result)} · URL field: ${mediaUrl ? "Present" : "Missing"}
+          </div>
+        </div>`;
+      }).join("") || `<p style="color:var(--text-muted);">No media records have loaded yet.</p>`;
+    }
+
+    async function initCloudSync() {
+      try {
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        storage = getStorage(app);
+        useFirebase = true;
+
+        setSyncStatus("Firebase initialized; waiting for Firestore…");
+
+        const handleSyncError = (err) => {
+          console.error("Firestore listener error:", err);
+          setSyncStatus(`Firebase error: ${err.code || err.message || "check Firestore rules"}`);
+        };
+
+        onSnapshot(doc(db, "vessel", "status"), (snap) => {
+          if (snap.exists()) {
+            state.position = { ...state.position, ...snap.data() };
+            saveLocalState();
+            renderAll();
+          } else {
+            setDoc(doc(db, "vessel", "status"), state.position).catch(handleSyncError);
+          }
+          setSyncStatus("Firebase connected · Firestore listeners active");
+        }, handleSyncError);
+
+        onSnapshot(doc(db, "vessel", "copy"), (snap) => {
+          if (snap.exists()) {
+            state.copy = { ...state.copy, ...snap.data() };
+            saveLocalState();
+            renderAll();
+          } else {
+            setDoc(doc(db, "vessel", "copy"), state.copy).catch(handleSyncError);
+          }
+          setSyncStatus("Firebase connected · Firestore listeners active");
+        }, handleSyncError);
+
+        const mediaQ = query(collection(db, "media"), orderBy("createdAt", "desc"));
+        onSnapshot(mediaQ, (snap) => {
+          state.media = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          saveLocalState();
+          renderAll();
+          setSyncStatus("Firebase connected · Media collection loaded");
+        }, handleSyncError);
+
+        const voyageQ = query(collection(db, "voyage_gallery"), orderBy("date", "desc"));
+        onSnapshot(voyageQ, (snap) => {
+          state.voyagePosts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          saveLocalState();
+          renderVoyageGallery();
+        }, handleSyncError);
+
+        const shipLogQ = query(collection(db, "ship_logbook"), orderBy("date", "desc"));
+        onSnapshot(shipLogQ, (snap) => {
+          state.shipLogs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          saveLocalState();
+          renderShipLogbook();
+        }, handleSyncError);
+
+        const subQ = query(collection(db, "subscribers"), orderBy("createdAt", "desc"));
+        onSnapshot(subQ, (snap) => {
+          state.subscribers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          saveLocalState();
+          renderAll();
+          setSyncStatus("Firebase connected · Firestore listeners active");
+        }, handleSyncError);
+      } catch (err) {
+        console.warn("Firebase fallback to localStorage:", err);
+        useFirebase = false;
+        setSyncStatus(`Local storage fallback: ${err.message || "Firebase initialization failed"}`, true);
+        renderAll();
+      }
+    }
+
+    function switchView(viewName) {
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      document.querySelectorAll("#mainNav button").forEach(b => {
+        b.classList.toggle("active", b.dataset.target === viewName);
+      });
+      const target = document.getElementById(`view-${viewName}`);
+      if (target) target.classList.add("active");
+
+      if (viewName === "tracker") {
+        setTimeout(() => {
+          initOrUpdateMap();
+          if (map) map.invalidateSize();
+        }, 60);
+      }
+    }
+
+    document.querySelectorAll("[data-target]").forEach(btn => {
+      btn.addEventListener("click", () => switchView(btn.dataset.target));
+    });
+
+    document.querySelectorAll("[data-nav]").forEach(el => {
+      el.addEventListener("click", () => switchView(el.dataset.nav));
+    });
+
+    function initOrUpdateMap() {
+      const { lat, lng, port, status } = state.position;
+      if (!map) {
+        map = L.map("map").setView([lat, lng], 10);
+        L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+          attribution: "&copy; OpenStreetMap &copy; CARTO",
+          maxZoom: 18
+        }).addTo(map);
+
+        const boatIcon = L.divIcon({
+          html: `<div style="font-size:24px; filter:drop-shadow(0 0 6px #38bdf8);">⛵</div>`,
+          className: "",
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        boatMarker = L.marker([lat, lng], { icon: boatIcon }).addTo(map);
+      } else {
+        boatMarker.setLatLng([lat, lng]);
+        map.panTo([lat, lng]);
+      }
+      boatMarker.bindPopup(`<strong>SV Indie</strong><br>${escapeHtml(port)}<br><em>${escapeHtml(status)}</em>`);
+    }
+
+    function formatCoords(lat, lng) {
+      const latDir = lat >= 0 ? "N" : "S";
+      const lngDir = lng >= 0 ? "E" : "W";
+      return `${Math.abs(Number(lat)).toFixed(4)}° ${latDir}, ${Math.abs(Number(lng)).toFixed(4)}° ${lngDir}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function getYouTubeId(value) {
+      if (!value) return null;
+      const input = String(value).trim();
+
+      // Direct ID or URL copied from YouTube, including common share/embed formats.
+      const bareId = input.match(/^[a-zA-Z0-9_-]{11}$/);
+      if (bareId) return bareId[0];
+
+      const embedded = input.match(
+        /(?:youtube(?:-nocookie)?\.com\/(?:embed|shorts|live|v)\/|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
+      );
+      if (embedded) return embedded[1];
+
+      try {
+        const parsed = new URL(/^https?:\/\//i.test(input) ? input : `https://${input}`);
+        const host = parsed.hostname.toLowerCase().replace(/^www\./, "").replace(/^m\./, "");
+        let id = "";
+
+        if (host === "youtu.be") {
+          id = parsed.pathname.split("/").filter(Boolean)[0] || "";
+        } else if (["youtube.com", "youtube-nocookie.com", "music.youtube.com"].includes(host)) {
+          if (parsed.pathname === "/watch") id = parsed.searchParams.get("v") || "";
+          else if (/^\/(embed|shorts|live|v)\//i.test(parsed.pathname)) {
+            id = parsed.pathname.split("/").filter(Boolean)[1] || "";
+          }
+        }
+        return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function createMediaCard(item) {
+      // Older posts may use a different property name for the media URL.
+      const mediaUrl = String(
+        item.url || item.mediaUrl || item.mediaURL || item.videoUrl ||
+        item.youtubeUrl || item.src || ""
+      ).trim();
+
+      const ytId = getYouTubeId(mediaUrl);
+      const directVideo = /\.(mp4|webm|mov|m4v|ogv)(?:[?#]|$)/i.test(mediaUrl);
+      const savedType = String(item.type || item.mediaType || "").toLowerCase();
+      const isVideo = savedType === "video" || savedType === "youtube" || directVideo || !!ytId;
+
+      let mediaEl = "";
+      if (ytId) {
+        mediaEl = `
+          <div class="media-video-frame">
+            <iframe
+              src="https://www.youtube.com/embed/${ytId}?rel=0"
+              title="${escapeHtml(item.title || "SV Indie video")}"
+              loading="lazy"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowfullscreen
+              referrerpolicy="strict-origin-when-cross-origin">
+            </iframe>
+          </div>`;
+      } else if (isVideo) {
+        mediaEl = `
+          <video src="${escapeHtml(mediaUrl)}" controls playsinline
+            webkit-playsinline preload="metadata"></video>`;
+      } else {
+        mediaEl = `<img src="${escapeHtml(mediaUrl)}" alt="${escapeHtml(item.title || "SV Indie media")}" loading="lazy" />`;
+      }
+
+      const dateStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "";
+      return `
+        <article class="media-card">
+          ${mediaEl}
+          <div class="media-body">
+            <div class="media-meta">
+              <span>${escapeHtml(dateStr)}</span>
+              ${item.featured ? `<span class="badge">Featured</span>` : ""}
+            </div>
+            <h3>${escapeHtml(item.title || "")}</h3>
+            <p class="media-caption">${escapeHtml(item.caption || "")}</p>
+          </div>
+        </article>
+      `;
+    }
+
+
+    function renderVoyageGallery() {
+      const target = document.getElementById("voyageGalleryGrid");
+      if (!target) return;
+      const date = document.getElementById("voyageDateFilter")?.value || "";
+      const search = (document.getElementById("voyageSearchFilter")?.value || "").toLowerCase();
+      const posts = (state.voyagePosts || []).filter(p =>
+        (!date || p.date === date) && (!search || String(p.title || "").toLowerCase().includes(search))
+      );
+      if (!posts.length) {
+        target.innerHTML = `<p style="color:var(--text-muted)">No voyage memories found. Try another search.</p>`;
+        return;
+      }
+      target.innerHTML = posts.map(post => {
+        const url = String(post.mediaUrl || "").trim();
+        const id = getYouTubeId(url);
+        let media = "";
+        if (id) {
+          media = `<div class="voyage-video"><iframe src="https://www.youtube.com/embed/${id}?rel=0&modestbranding=1" title="${escapeHtml(post.title || "SV Indie voyage video")}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+        } else if (/^https:\/\//i.test(url)) {
+          media = `<img src="${escapeHtml(url)}" alt="${escapeHtml(post.title || "SV Indie voyage photo")}" loading="lazy">`;
+        }
+        const dateLabel = post.date ? new Date(post.date + "T12:00:00").toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"}) : "Date unavailable";
+        const remove = document.getElementById("crewDashboard")?.style.display !== "none"
+          ? `<div class="inline-actions"><button class="btn btn-danger btn-sm" data-delete-voyage="${escapeHtml(post.id)}">Delete Voyage Post</button></div>` : "";
+        return `<article class="voyage-post"><div class="post-date">${escapeHtml(dateLabel)}</div><h3>${escapeHtml(post.title || "Untitled voyage")}</h3><p style="white-space:pre-wrap;color:var(--text-muted)">${escapeHtml(post.caption || "")}</p>${media}${remove}</article>`;
+      }).join("");
+      target.querySelectorAll("[data-delete-voyage]").forEach(button => {
+        button.addEventListener("click", () => deleteVoyagePost(button.dataset.deleteVoyage));
+      });
+    }
+
+    async function deleteVoyagePost(postId) {
+      if (!db || !confirm("Delete this Voyage Gallery post?")) return;
+      const post = (state.voyagePosts || []).find(p => p.id === postId);
+      try {
+        if (post?.mediaUrl?.includes("firebasestorage.googleapis.com")) {
+          try { await deleteObject(ref(storage, post.mediaUrl)); } catch (storageError) { console.warn("Storage object could not be deleted:", storageError); }
+        }
+        await deleteDoc(doc(db, "voyage_gallery", postId));
+        showToast("Voyage Gallery post deleted.");
+      } catch (err) { showToast("Delete failed: " + (err.message || "unknown error")); }
+    }
+
+    function renderShipLogbook() {
+      const entries = state.shipLogs || [];
+      const latest = entries[0];
+      const dateEl = document.getElementById("logbookDateDisplay");
+      if (!dateEl) return;
+      if (!latest) {
+        dateEl.textContent = "No entries yet";
+        document.getElementById("logbookRouteDisplay").textContent = "—";
+        document.getElementById("logbookMilesDisplay").textContent = "—";
+        document.getElementById("logbookSkipperDisplay").textContent = "Skipper / Watch: —";
+        document.getElementById("watchLedgerBody").innerHTML = `<tr><td colspan="6">No watch entries have been recorded yet.</td></tr>`;
+        document.getElementById("logbookHistory").innerHTML = `<p style="color:var(--text-muted)">No daily logbook entries yet.</p>`;
+        return;
+      }
+      document.getElementById("logbookDateDisplay").textContent = latest.date || "—";
+      document.getElementById("logbookRouteDisplay").textContent = `${latest.from || "—"} → ${latest.to || "—"}`;
+      document.getElementById("logbookMilesDisplay").textContent = `${Number(latest.totalMiles || 0).toFixed(1)} NM`;
+      document.getElementById("logbookSkipperDisplay").textContent = `Skipper / Watch: ${latest.skipper || "—"}`;
+      const watches = Array.isArray(latest.watches) ? latest.watches : [];
+      document.getElementById("watchLedgerBody").innerHTML = watches.length ? watches.map(w =>
+        `<tr><td>${escapeHtml(w.time || "—")}</td><td>${escapeHtml(w.position || "—")}</td><td>${escapeHtml(w.weather || "—")}</td><td>${escapeHtml(w.speed ?? "—")}</td><td>${escapeHtml(w.distance ?? "—")}</td><td>${escapeHtml(w.remarks || "—")}</td></tr>`
+      ).join("") : `<tr><td colspan="6">No watch details recorded for this day.</td></tr>`;
+      document.getElementById("logbookHistory").innerHTML = entries.map(entry =>
+        `<div class="sub-row"><strong>${escapeHtml(entry.date || "Undated")} · ${escapeHtml(entry.from || "—")} → ${escapeHtml(entry.to || "—")}</strong><div style="color:var(--text-muted)">${escapeHtml(entry.skipper || "Skipper not listed")} · ${Number(entry.totalMiles || 0).toFixed(1)} NM · ${(entry.watches || []).length} watch record(s)</div></div>`
+      ).join("");
+    }
+
+    function renderAll() {
+      const p = state.position;
+      const c = state.copy;
+      const coordsStr = formatCoords(p.lat, p.lng);
+      const spdHdgStr = `${Number(p.speed).toFixed(1)} kts • ${p.heading}°T`;
+
+      document.getElementById("homeSubtitle").textContent = c.homeSubtitle;
+      document.getElementById("homeStatusBadge").textContent = p.status;
+      document.getElementById("homePort").textContent = p.port;
+      document.getElementById("homeCoords").textContent = coordsStr;
+      document.getElementById("homeSpeedHeading").textContent = spdHdgStr;
+      document.getElementById("homeLogNote").textContent = `"${p.logNote}"`;
+      document.getElementById("homeTimestamp").textContent = `Updated: ${p.timestamp}`;
+
+      const featured = state.media.filter(m => m.featured);
+      document.getElementById("featuredMediaGrid").innerHTML = featured.length
+        ? featured.map(createMediaCard).join("")
+        : `<p style="color:var(--text-muted);">No featured media posts yet.</p>`;
+
+      document.getElementById("trkPort").textContent = p.port;
+      document.getElementById("trkCoords").textContent = coordsStr;
+      document.getElementById("trkStatus").textContent = p.status;
+      document.getElementById("trkSpeedHeading").textContent = spdHdgStr;
+      document.getElementById("trkTimestamp").textContent = p.timestamp;
+      document.getElementById("trkLogNote").textContent = p.logNote;
+      if (map) initOrUpdateMap();
+
+      document.getElementById("aboutBoatText").textContent = c.aboutBoat;
+      document.getElementById("aboutCrewText").textContent = c.aboutCrew;
+
+      document.getElementById("allMediaGrid").innerHTML = state.media.length
+        ? state.media.map(createMediaCard).join("")
+        : `<p style="color:var(--text-muted);">No logbook media uploaded yet.</p>`;
+
+      document.getElementById("inPort").value = p.port;
+      document.getElementById("inLat").value = p.lat;
+      document.getElementById("inLng").value = p.lng;
+      document.getElementById("inStatus").value = p.status;
+      document.getElementById("inSpeed").value = p.speed;
+      document.getElementById("inHeading").value = p.heading;
+      document.getElementById("inLogNote").value = p.logNote;
+
+      document.getElementById("inHomeSubtitle").value = c.homeSubtitle;
+      document.getElementById("inAboutBoat").value = c.aboutBoat;
+      document.getElementById("inAboutCrew").value = c.aboutCrew;
+
+      document.getElementById("crewMediaList").innerHTML = state.media.map(m => `
+        <div class="sub-row">
+          <div>
+            <strong>${escapeHtml(m.title)}</strong>
+            <div style="font-size:0.8rem; color:var(--text-muted);">
+              ${m.featured ? "★ Featured on Home" : "Standard Log Entry"}
+            </div>
+          </div>
+          <div style="display:flex; gap:0.5rem;">
+            <button class="btn btn-secondary btn-sm" data-toggle-feat="${m.id}">
+              ${m.featured ? "Unfeature" : "Feature"}
+            </button>
+            <button class="btn btn-danger" data-del-media="${m.id}">Delete</button>
+          </div>
+        </div>
+      `).join("") || `<p style="color:var(--text-muted);">No posts yet.</p>`;
+
+      renderMediaDiagnostics();
+      renderVoyageGallery();
+      renderShipLogbook();
+      document.getElementById("subCount").textContent = state.subscribers.length;
+      document.getElementById("subscribersList").innerHTML = state.subscribers.map(s => {
+        const subject = encodeURIComponent("Welcome Aboard SV Indie!");
+        const body = encodeURIComponent("Ahoy!\n\nThanks for joining the SV Indie ship's log newsletter. Fair winds,\nThe Crew of SV Indie");
+        return `
+          <div class="sub-row">
+            <div>
+              <strong>${escapeHtml(s.email)}</strong>
+              <div style="font-size:0.78rem; color:var(--text-muted);">Joined ${new Date(s.createdAt).toLocaleDateString()}</div>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="mailto:${encodeURIComponent(s.email)}?subject=${subject}&body=${body}">
+              ✉ Send Welcome
+            </a>
+          </div>
+        `;
+      }).join("") || `<p style="color:var(--text-muted);">No subscribers yet.</p>`;
+    }
+
+    document.getElementById("crewLoginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = document.getElementById("crewPasscode").value.trim();
+      if (val === CREW_PASSCODE) {
+        sessionStorage.setItem("sv_indie_crew_unlocked", "1");
+        document.getElementById("crewAuthCard").style.display = "none";
+        document.getElementById("crewDashboard").style.display = "block";
+        renderMediaDiagnostics();
+        showToast("Crew Portal unlocked.");
+      } else {
+        showToast("Invalid passcode.");
+      }
+    });
+
+    document.getElementById("crewLogoutBtn").addEventListener("click", () => {
+      sessionStorage.removeItem("sv_indie_crew_unlocked");
+      document.getElementById("crewAuthCard").style.display = "block";
+      document.getElementById("crewDashboard").style.display = "none";
+      document.getElementById("crewPasscode").value = "";
+    });
+
+    if (sessionStorage.getItem("sv_indie_crew_unlocked") === "1") {
+      document.getElementById("crewAuthCard").style.display = "none";
+      document.getElementById("crewDashboard").style.display = "block";
+    }
+
+    document.getElementById("useGpsBtn").addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        showToast("Geolocation is not supported by this browser.");
+        return;
+      }
+      showToast("Acquiring GPS fix...");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          document.getElementById("inLat").value = pos.coords.latitude.toFixed(5);
+          document.getElementById("inLng").value = pos.coords.longitude.toFixed(5);
+          if (pos.coords.speed !== null) {
+            document.getElementById("inSpeed").value = (pos.coords.speed * 1.94384).toFixed(1);
+          }
+          if (pos.coords.heading !== null && !Number.isNaN(pos.coords.heading)) {
+            document.getElementById("inHeading").value = Math.round(pos.coords.heading);
+          }
+          showToast("GPS coordinates populated!");
+        },
+        () => showToast("Unable to retrieve GPS fix. Check permissions.")
+      );
+    });
+
+    document.getElementById("positionForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const updated = {
+        port: document.getElementById("inPort").value.trim(),
+        lat: parseFloat(document.getElementById("inLat").value),
+        lng: parseFloat(document.getElementById("inLng").value),
+        status: document.getElementById("inStatus").value,
+        speed: parseFloat(document.getElementById("inSpeed").value) || 0,
+        heading: parseInt(document.getElementById("inHeading").value, 10) || 0,
+        logNote: document.getElementById("inLogNote").value.trim(),
+        timestamp: new Date().toLocaleString()
+      };
+
+      state.position = updated;
+      saveLocalState();
+      renderAll();
+
+      if (useFirebase && db) {
+        await setDoc(doc(db, "vessel", "status"), updated);
+      }
+      showToast("Position & logbook broadcast!");
+    });
+
+    document.getElementById("mediaForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("publishMediaBtn");
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+
+      try {
+        const title = document.getElementById("inMediaTitle").value.trim();
+        const caption = document.getElementById("inMediaCaption").value.trim();
+        const featured = document.getElementById("inMediaFeatured").checked;
+        const fileInput = document.getElementById("inMediaFile");
+        let url = document.getElementById("inMediaUrl").value.trim();
+        let type = (getYouTubeId(url) || /\.(mp4|webm|mov|m4v|ogv)(?:[?#]|$)/i.test(url)) ? "video" : "image";
+
+
+        if (fileInput.files && fileInput.files[0]) {
+          const file = fileInput.files[0];
+          type = file.type.startsWith("video/") ? "video" : "image";
+
+          if (useFirebase && storage) {
+            const storageRef = ref(storage, `logbook/${Date.now()}_${file.name}`);
+            await uploadBytes(storageRef, file);
+            url = await getDownloadURL(storageRef);
+          } else {
+            url = await fileToDataUrl(file);
+          }
+        }
+
+        if (!url) {
+          showToast("Please select a file or enter a media URL.");
+          return;
+        }
+
+        const post = {
+          title,
+          url,
+          type,
+          caption,
+          featured,
+          createdAt: Date.now()
+        };
+
+        if (useFirebase && db) {
+          await addDoc(collection(db, "media"), post);
+        } else {
+          state.media.unshift({ id: `local-${Date.now()}`, ...post });
+          saveLocalState();
+          renderAll();
+        }
+
+        e.target.reset();
+        document.getElementById("inMediaFeatured").checked = true;
+        showToast("Dispatch published to logbook!");
+      } catch (err) {
+        console.error(err);
+        showToast("Upload failed. Check console or storage rules.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Publish to Log";
+      }
+    });
+
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    document.getElementById("crewMediaList").addEventListener("click", async (e) => {
+      const toggleId = e.target.dataset.toggleFeat;
+      const delId = e.target.dataset.delMedia;
+
+      if (toggleId) {
+        const item = state.media.find(m => m.id === toggleId);
+        if (!item) return;
+        const nextVal = !item.featured;
+        if (useFirebase && db && !toggleId.startsWith("seed-")) {
+          await updateDoc(doc(db, "media", toggleId), { featured: nextVal });
+        } else {
+          item.featured = nextVal;
+          saveLocalState();
+          renderAll();
+        }
+        showToast(nextVal ? "Featured on Home." : "Removed from Home.");
+      }
+
+      if (delId) {
+        if (useFirebase && db && !delId.startsWith("seed-")) {
+          await deleteDoc(doc(db, "media", delId));
+        } else {
+          state.media = state.media.filter(m => m.id !== delId);
+          saveLocalState();
+          renderAll();
+        }
+        showToast("Post deleted.");
+      }
+    });
+
+    document.getElementById("copyForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const updatedCopy = {
+        homeSubtitle: document.getElementById("inHomeSubtitle").value.trim(),
+        aboutBoat: document.getElementById("inAboutBoat").value.trim(),
+        aboutCrew: document.getElementById("inAboutCrew").value.trim()
+      };
+      state.copy = updatedCopy;
+      saveLocalState();
+      renderAll();
+
+      if (useFirebase && db) {
+        await setDoc(doc(db, "vessel", "copy"), updatedCopy);
+      }
+      showToast("Home & About text updated!");
+    });
+
+
+    document.getElementById("voyageDateFilter")?.addEventListener("change", renderVoyageGallery);
+    document.getElementById("voyageSearchFilter")?.addEventListener("input", renderVoyageGallery);
+    document.getElementById("voyageShowAll")?.addEventListener("click", () => {
+      document.getElementById("voyageDateFilter").value = "";
+      document.getElementById("voyageSearchFilter").value = "";
+      renderVoyageGallery();
+    });
+
+    document.getElementById("voyageForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!db || !storage) { showToast("Firebase is not connected; cannot publish this post."); return; }
+      const button = document.getElementById("voyagePublishButton");
+      button.disabled = true;
+      const status = document.getElementById("voyageUploadStatus");
+      status.textContent = "Publishing voyage memory…";
+      try {
+        const date = document.getElementById("voyagePostDate").value;
+        const title = document.getElementById("voyagePostTitle").value.trim();
+        const caption = document.getElementById("voyagePostCaption").value.trim();
+        const youtube = document.getElementById("voyageYoutubeUrl").value.trim();
+        const file = document.getElementById("voyagePhotoFile").files[0];
+        if (youtube && file) throw new Error("Choose either a YouTube link or a photo, not both.");
+        let mediaUrl = "";
+        if (youtube) {
+          const id = getYouTubeId(youtube);
+          if (!id) throw new Error("Please enter a valid YouTube video URL.");
+          mediaUrl = `https://www.youtube.com/embed/${id}`;
+        } else if (file) {
+          if (!file.type.startsWith("image/")) throw new Error("Please choose an image file.");
+          const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+          const fileRef = ref(storage, `voyage_gallery/${Date.now()}_${safeName}`);
+          await uploadBytes(fileRef, file);
+          mediaUrl = await getDownloadURL(fileRef);
+        } else throw new Error("Add a YouTube link or choose a photo.");
+        await addDoc(collection(db, "voyage_gallery"), { date, title, caption, mediaUrl, createdAt: serverTimestamp() });
+        document.getElementById("voyageForm").reset();
+        document.getElementById("voyagePostDate").value = new Date().toLocaleDateString("en-CA");
+        status.textContent = "Voyage memory published successfully.";
+      } catch (err) {
+        console.error(err);
+        status.textContent = "Upload failed: " + (err.message || "unknown error");
+      } finally { button.disabled = false; }
+    });
+
+    document.getElementById("shipLogForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!db) { showToast("Firebase is not connected; cannot save this log entry."); return; }
+      const entry = {
+        date: document.getElementById("shipLogDate").value,
+        from: document.getElementById("shipLogFrom").value.trim(),
+        to: document.getElementById("shipLogTo").value.trim(),
+        skipper: document.getElementById("shipLogSkipper").value.trim(),
+        totalMiles: Number(document.getElementById("shipLogMiles").value),
+        watches: [{
+          time: document.getElementById("watchTime").value,
+          position: document.getElementById("watchPosition").value.trim(),
+          weather: document.getElementById("watchWeather").value.trim(),
+          speed: document.getElementById("watchSpeed").value,
+          distance: document.getElementById("watchDistance").value,
+          remarks: document.getElementById("watchRemarks").value.trim()
+        }],
+        createdAt: serverTimestamp()
+      };
+      try {
+        await addDoc(collection(db, "ship_logbook"), entry);
+        document.getElementById("shipLogForm").reset();
+        document.getElementById("shipLogDate").value = new Date().toLocaleDateString("en-CA");
+        showToast("Daily logbook entry saved.");
+      } catch (err) { showToast("Could not save logbook entry: " + (err.message || "unknown error")); }
+    });
+
+    document.getElementById("newsletterForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("newsletterEmail");
+      const email = input.value.trim().toLowerCase();
+      if (!email) return;
+
+      const sub = { email, createdAt: Date.now() };
+      if (useFirebase && db) {
+        await addDoc(collection(db, "subscribers"), sub);
+      } else {
+        if (!state.subscribers.some(s => s.email === email)) {
+          state.subscribers.unshift({ id: `sub-${Date.now()}`, ...sub });
+          saveLocalState();
+          renderAll();
+        }
+      }
+      input.value = "";
+      showToast("Welcome aboard! You're on the ship's log list.");
+    });
+
+    const todayISO = new Date().toLocaleDateString("en-CA");
+    if (document.getElementById("voyagePostDate")) document.getElementById("voyagePostDate").value = todayISO;
+    if (document.getElementById("shipLogDate")) document.getElementById("shipLogDate").value = todayISO;
+    renderAll();
+    initCloudSync();
+  </script>
 </body>
 </html>
