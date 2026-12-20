@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SV Indie — Voyage Gallery</title>
+<style>
+:root{--navy:#071a33;--card:#102b4a;--blue:#38bdf8;--white:#f4faff;--muted:#b5c9dc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--navy);color:var(--white);font:20px/1.5 Arial,sans-serif}
+header{text-align:center;padding:35px 15px;background:#0b2545;border-bottom:3px solid var(--blue)}
+header h1{margin:0;font-size:32px;color:var(--blue)}
+header p{margin:8px 0 0;color:var(--muted)}
+main{max-width:850px;margin:auto;padding:20px}
+.filters{display:grid;gap:12px;background:var(--card);padding:20px;border-radius:14px;margin-bottom:25px}
+input,textarea,button{font:inherit;border-radius:9px;padding:13px}
+input,textarea{width:100%;background:#f4faff;color:#071a33;border:2px solid #9bb8d0}
+button{background:var(--blue);color:#071a33;border:0;font-weight:bold;cursor:pointer;min-height:52px}
+button:hover{background:#7dd3fc}
+button:disabled{opacity:.6;cursor:wait}
+.post{background:var(--card);border-radius:15px;padding:20px;margin-bottom:25px;border:1px solid #285078}
+.post-date{color:var(--blue);font-weight:bold}
+.post h2{margin:5px 0;font-size:26px}
+.post p{color:var(--muted);white-space:pre-wrap}
+.post img{width:100%;border-radius:10px;display:block}
+.video{position:relative;width:100%;aspect-ratio:16/9}
+.video iframe{width:100%;height:100%;border:0;border-radius:10px}
+.crew{display:none;background:var(--card);padding:20px;border-radius:14px;margin-top:25px}
+.crew h2{color:var(--blue)}
+.crew label{display:block;margin-top:12px}
+.crew button{margin-top:12px}
+.delete{background:#ff7777;margin-top:15px}
+footer{text-align:center;padding:30px 15px;color:var(--muted);font-size:16px}
+footer button{font-size:15px;min-height:40px;padding:8px 15px}
+#status{color:var(--blue)}
+@media(min-width:600px){.filters{grid-template-columns:1fr 1fr auto;align-items:end}}
+</style>
+</head>
+<body>
+<header>
+  <h1>SV Indie ⛵</h1>
+  <p>Voyage Gallery — Photos &amp; Memories at Sea</p>
+</header>
+<main>
+  <section class="filters">
+    <label>Pick a Date<input type="date" id="dateFilter"></label>
+    <label>Search by Title<input type="text" id="searchFilter" placeholder="Search voyages..."></label>
+    <button id="showAll">Show All</button>
+  </section>
+  <div id="gallery"><p>Loading voyage memories...</p></div>
+  <p id="status" role="status"></p>
+  <section class="crew" id="crewPanel">
+    <h2>⚓ Crew Upload</h2>
+    <form id="uploadForm">
+      <label>Date<input type="date" id="postDate" required></label>
+      <label>Post Title<input type="text" id="postTitle" placeholder="Enter a title" required></label>
+      <label>Caption<textarea id="postCaption" rows="3" placeholder="Write about this memory..."></textarea></label>
+      <label>YouTube Video URL (optional)<input type="url" id="youtubeUrl" placeholder="Paste an unlisted YouTube link"></label>
+      <label>Or Choose a Photo<input type="file" id="photoFile" accept="image/*"></label>
+      <button type="submit" id="uploadButton">Publish Post</button>
+    </form>
+    <button id="lockButton">Lock Crew Panel</button>
+  </section>
+</main>
+<footer>
+  <p>Fair winds and following seas — SV Indie</p>
+  <button id="crewButton">Crew Upload</button>
+</footer>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getFirestore,collection,addDoc,deleteDoc,doc,query,orderBy,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getStorage,ref,uploadBytes,getDownloadURL,deleteObject} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
+// Firebase project settings
+const firebaseConfig={
+  apiKey:"AIzaSyC8vzdnydFv9V2UgpJZbp7CGCUsUmqoUhk",
+  authDomain:"sv-indie.firebaseapp.com",
+  projectId:"sv-indie",
+  storageBucket:"sv-indie.firebasestorage.app",
+  messagingSenderId:"781572040649",
+  appId:"1:781572040649:web:bcd8d5e90e241a0ad1ea18"
+};
+const app=initializeApp(firebaseConfig);
+const db=getFirestore(app);
+const storage=getStorage(app);
+const postsRef=collection(db,"voyage_gallery");
+let posts=[];
+let unlocked=false;
+const gallery=document.getElementById("gallery");
+const panel=document.getElementById("crewPanel");
+const status=document.getElementById("status");
+
+function safe(value){
+  return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function formatDate(date){
+  if(!date)return "Date unavailable";
+  const d=new Date(date+"T12:00:00");
+  return isNaN(d) ? date : d.toLocaleDateString("en-US",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+}
+function getYoutubeId(url){
+  try{
+    const u=new URL(url);
+    let id="";
+    if(["youtu.be","www.youtu.be"].includes(u.hostname))id=u.pathname.slice(1).split("/")[0];
+    else if(["youtube.com","www.youtube.com","m.youtube.com"].includes(u.hostname)){
+      if(u.pathname==="/watch")id=u.searchParams.get("v")||"";
+      else if(u.pathname.startsWith("/shorts/"))id=u.pathname.split("/")[2]||"";
+      else if(u.pathname.startsWith("/embed/"))id=u.pathname.split("/")[2]||"";
+    }
+    return /^[a-zA-Z0-9_-]{11}$/.test(id)?id:null;
+  }catch{return null;}
+}
+
+function renderPosts(){
+  const date=document.getElementById("dateFilter").value;
+  const search=document.getElementById("searchFilter").value.toLowerCase();
+  const filtered=posts.filter(post=>(!date||post.date===date)&&(!search||(post.title||"").toLowerCase().includes(search)));
+  gallery.innerHTML="";
+  if(!filtered.length){gallery.innerHTML="<p>No voyage memories found. Try another search!</p>";return;}
+  filtered.forEach(post=>{
+    const card=document.createElement("article");
+    card.className="post";
+    let media="";
+    if(post.mediaUrl){
+      if(post.mediaUrl.startsWith("https://www.youtube.com/embed/")){
+        const id=getYoutubeId(post.mediaUrl);
+        if(id)media=`<div class="video"><iframe src="https://www.youtube.com/embed/${id}?rel=0&modestbranding=1" allowfullscreen loading="lazy" title="Voyage video" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+      }else if(/^https:\/\//.test(post.mediaUrl)){
+        media=`<img src="${safe(post.mediaUrl)}" alt="SV Indie voyage photo" loading="lazy">`;
+      }
+    }
+    card.innerHTML=`<div class="post-date">${safe(formatDate(post.date))}</div><h2>${safe(post.title)}</h2><p>${safe(post.caption)}</p>${media}`;
+    if(unlocked){
+      const del=document.createElement("button");
+      del.className="delete";
+      del.textContent="Delete Post";
+      del.onclick=()=>deletePost(post);
+      card.appendChild(del);
+    }
+    gallery.appendChild(card);
+  });
+}
+
+// Live updates; newest dates appear first.
+const q=query(postsRef,orderBy("date","desc"));
+onSnapshot(q,snapshot=>{
+  posts=snapshot.docs.map(d=>({id:d.id,...d.data()}));
+  renderPosts();
+},error=>{
+  gallery.textContent="Unable to load gallery. Please check your connection.";
+  console.error(error);
+});
+
+document.getElementById("dateFilter").addEventListener("change",renderPosts);
+document.getElementById("searchFilter").addEventListener("input",renderPosts);
+document.getElementById("showAll").onclick=()=>{
+  document.getElementById("dateFilter").value="";
+  document.getElementById("searchFilter").value="";
+  renderPosts();
+};
+
+// Crew panel convenience lock. Firebase rules must enforce real permissions.
+document.getElementById("crewButton").onclick=()=>{
+  if(unlocked){panel.style.display="block";panel.scrollIntoView({behavior:"smooth"});return;}
+  const password=prompt("Enter crew passcode:");
+  if(password==="indie2026"){
+    unlocked=true;
+    panel.style.display="block";
+    renderPosts();
+    panel.scrollIntoView({behavior:"smooth"});
+  }else if(password!==null)alert("Incorrect passcode.");
+};
+document.getElementById("lockButton").onclick=()=>{
+  unlocked=false;
+  panel.style.display="none";
+  renderPosts();
+};
+
+document.getElementById("uploadForm").onsubmit=async event=>{
+  event.preventDefault();
+  if(!unlocked)return;
+  const button=document.getElementById("uploadButton");
+  button.disabled=true;
+  status.textContent="Publishing your memory...";
+  try{
+    const date=document.getElementById("postDate").value;
+    const title=document.getElementById("postTitle").value.trim();
+    const caption=document.getElementById("postCaption").value.trim();
+    const youtube=document.getElementById("youtubeUrl").value.trim();
+    const file=document.getElementById("photoFile").files[0];
+    let mediaUrl="";
+    if(youtube&&file)throw new Error("Please choose either a video or a photo, not both.");
+    if(youtube){
+      const id=getYoutubeId(youtube);
+      if(!id)throw new Error("Please enter a valid YouTube video URL.");
+      mediaUrl="https://www.youtube.com/embed/"+id;
+    }else if(file){
+      if(!file.type.startsWith("image/"))throw new Error("Please choose an image file.");
+      const fileRef=ref(storage,"voyage_gallery/"+Date.now()+"_"+file.name);
+      await uploadBytes(fileRef,file);
+      mediaUrl=await getDownloadURL(fileRef);
+    }else throw new Error("Please add a YouTube link or choose a photo.");
+    await addDoc(postsRef,{date,title,caption,mediaUrl,createdAt:serverTimestamp()});
+    document.getElementById("uploadForm").reset();
+    status.textContent="Voyage memory published successfully!";
+  }catch(error){
+    console.error(error);
+    status.textContent="Upload failed: "+error.message;
+  }finally{button.disabled=false;}
+};
+
+async function deletePost(post){
+  if(!confirm("Are you sure you want to delete this voyage post?"))return;
+  try{
+    if(post.mediaUrl&&post.mediaUrl.includes("firebasestorage.googleapis.com")){
+      await deleteObject(ref(storage,post.mediaUrl));
+    }
+    await deleteDoc(doc(db,"voyage_gallery",post.id));
+    status.textContent="Post deleted.";
+  }catch(error){
+    console.error(error);
+    status.textContent="Could not delete post: "+error.message;
+  }
+}
+
+document.getElementById("postDate").value=new Date().toLocaleDateString("en-CA");
+</script>
+</body>
+</html>
